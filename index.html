@@ -1,0 +1,259 @@
+<title>Tank-Füllstandsanzeige 7000 l</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: links Eingabe + Messwerte, rechts Seitenansicht und Stirnansicht des liegenden Tanks, darunter die A4-Peiltabelle. */
+:root{
+  --bg:#f3f6f8; --surface:#ffffff; --fg:#14232e; --muted:#5b6b77; --line:#d5dee5;
+  --accent:#0b6e8a; --liquid:#1f8fb3; --liquid-top:#6cc3de; --steel:#e4eaee; --steel-line:#8fa1ad; --hl:#fff3b8;
+  --font-display:'Space Grotesk',system-ui,sans-serif; --font-body:'Inter',system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1a21; --surface:#17252f; --fg:#e6eef3; --muted:#93a5b2; --line:#2b3d49;
+  --accent:#5fc0dc; --liquid:#1f8fb3; --liquid-top:#6cc3de; --steel:#22333f; --steel-line:#5d7584; --hl:#4a4217; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1a21; --surface:#17252f; --fg:#e6eef3; --muted:#93a5b2; --line:#2b3d49;
+  --accent:#5fc0dc; --liquid:#1f8fb3; --liquid-top:#6cc3de; --steel:#22333f; --steel-line:#5d7584; --hl:#4a4217; color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font-body);font-size:15px;
+  padding-block:24px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+h1{font-family:var(--font-display);font-size:1.6rem;margin:0;text-wrap:balance}
+.sub{color:var(--muted);margin:4px 0 0}
+.main{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:20px;align-items:start}
+@media(max-width:760px){.main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:18px;display:flex;flex-direction:column;gap:16px;min-width:0}
+label{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.inrow{display:flex;gap:8px;align-items:stretch}
+#cm{font-family:var(--font-display);font-size:2rem;width:100%;min-width:0;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+.step{width:46px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);font-size:1.4rem;cursor:pointer}
+.step:hover{border-color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.read{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.read div{border-top:1px solid var(--line);padding-top:8px}
+.read b{display:block;font-family:var(--font-display);font-size:1.5rem;font-variant-numeric:tabular-nums}
+.read .big{grid-column:1/-1}
+.read .big b{font-size:2.6rem;color:var(--accent)}
+.read span{font-size:.78rem;color:var(--muted)}
+.bar{height:12px;background:var(--steel);border-radius:6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--liquid);width:0}
+.note{font-size:.8rem;color:var(--muted);margin:0;line-height:1.5}
+.views{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+@media(max-width:520px){.views{grid-template-columns:minmax(0,1fr)}}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font-family:var(--font-body);font-size:9px}
+.vlabel{font-size:.78rem;color:var(--muted);text-align:center;margin-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{font:inherit;font-weight:600;padding:9px 14px;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--surface);cursor:pointer}
+.btn.alt{background:transparent;color:var(--accent)}
+#msg{color:var(--muted);font-size:.85rem}
+h2{font-family:var(--font-display);font-size:1.15rem;margin:0}
+.sheetbox{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px}
+/* DIN A4 hoch, Nutzfläche 190 mm breit */
+.sheet{width:190mm;margin:0 auto;background:#fff;color:#111;padding:6mm 0;font-family:Arial,Helvetica,sans-serif}
+.sheet h3{font-size:11pt;margin:0 0 1mm;text-align:center}
+.sheet p{font-size:7pt;margin:0 0 3mm;text-align:center;color:#444}
+.cols{display:grid;grid-template-columns:repeat(4,1fr);gap:2mm}
+.sheet table{border-collapse:collapse;width:100%;font-size:6.5pt;font-variant-numeric:tabular-nums}
+.sheet th{background:#dfe8ee;font-weight:700;border:.2mm solid #888;padding:0 .5mm;height:7mm;line-height:1.1}
+.sheet td{border:.2mm solid #bbb;padding:0 1mm;height:5.7mm;text-align:right}
+.sheet tr:nth-child(even) td{background:#f4f7f9}
+.sheet tr.cur td{background:#ffe680;font-weight:700}
+.sheet tr.m5 td{background:#d3e4ee;font-weight:700}
+.sheet tr.cur td,.sheet tr.m5.cur td{background:#ffe680;font-weight:700}
+.views{align-items:center}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<div class="wrap">
+  <header>
+    <h1>Tank-Füllstandsanzeige 7000 l</h1>
+    <p class="sub">Liegender Zylindertank, Durchmesser 160 cm. Höhe in cm eingeben, Inhalt in % und Liter ablesen.</p>
+  </header>
+
+  <div class="main">
+    <section class="panel" aria-label="Eingabe">
+      <div>
+        <label for="cm">Füllhöhe in cm</label>
+        <div class="inrow">
+          <button class="step" id="dn" aria-label="1 cm weniger">−</button>
+          <input id="cm" type="number" min="0" max="160" step="1" value="80" inputmode="numeric">
+          <button class="step" id="up" aria-label="1 cm mehr">+</button>
+        </div>
+      </div>
+      <input id="rng" type="range" min="0" max="160" step="1" value="80" aria-label="Füllhöhe">
+      <div class="read">
+        <div class="big"><span>Füllhöhe</span><b id="rH">50,0 %</b></div>
+        <div><span>Liter</span><b id="rL">3.500 l</b></div>
+        <div><span>Inhalt</span><b id="rPct">50,0 %</b></div>
+      </div>
+      <div class="bar" aria-hidden="true"><i id="bar"></i></div>
+      <p class="note">Berechnung für einen idealen liegenden Zylinder (Kreissegment): 160 cm Durchmesser, 7000 l Gesamtinhalt, 50 % Höhe = 3500 l. Wölbung der Böden und Einbauten sind nicht berücksichtigt.</p>
+    </section>
+
+    <section class="panel" aria-label="Grafik">
+      <div class="views">
+        <div>
+          <svg viewBox="-34 -40 440 232" role="img" aria-label="Seitenansicht des Tanks nach DIN 6608-1">
+            <defs><clipPath id="cs"><path id="shell" d="M19.8 2.75A5.3 5.3 0 0 1 24.5 0L349.5 0A5.3 5.3 0 0 1 354.2 2.75A160 160 0 0 1 354.2 157.25A5.3 5.3 0 0 1 349.5 160L24.5 160A5.3 5.3 0 0 1 19.8 157.25A160 160 0 0 1 19.8 2.75Z"/></clipPath></defs>
+            <!-- Trageöse über dem Schwerpunkt -->
+            <path d="M179 1L183 -15H191L195 1Z" fill="var(--steel)" stroke="var(--steel-line)" stroke-width="1.2"/>
+            <circle cx="187" cy="-8" r="3" fill="var(--surface)" stroke="var(--steel-line)" stroke-width="1"/>
+            <!-- Domstutzen, lichte Weite 500 mm -->
+            <rect x="265" y="-14" width="50" height="15" fill="var(--steel)" stroke="var(--steel-line)" stroke-width="1.2"/>
+            <rect x="259" y="-19" width="62" height="5" fill="var(--steel)" stroke="var(--steel-line)" stroke-width="1.2"/>
+            <!-- Behälter mit Klöpperböden -->
+            <use href="#shell" fill="var(--steel)"/>
+            <path d="M19.8 2.75A5.3 5.3 0 0 1 24.5 0L349.5 0A5.3 5.3 0 0 1 354.2 2.75A160 160 0 0 1 354.2 157.25A5.3 5.3 0 0 1 349.5 160L24.5 160A5.3 5.3 0 0 1 19.8 157.25A160 160 0 0 1 19.8 2.75Z" fill="var(--steel)"/>
+            <g clip-path="url(#cs)"><rect id="sWater" x="0" y="160" width="374" height="0" fill="var(--liquid)"/><rect id="sTop" x="0" y="160" width="374" height="2" fill="var(--liquid-top)"/></g>
+            <path d="M19.8 2.75A5.3 5.3 0 0 1 24.5 0L349.5 0A5.3 5.3 0 0 1 354.2 2.75A160 160 0 0 1 354.2 157.25A5.3 5.3 0 0 1 349.5 160L24.5 160A5.3 5.3 0 0 1 19.8 157.25A160 160 0 0 1 19.8 2.75Z" fill="none" stroke="var(--steel-line)" stroke-width="1.6"/>
+            <line x1="24.5" y1="0" x2="24.5" y2="160" stroke="var(--steel-line)" stroke-width=".8"/>
+            <line x1="349.5" y1="0" x2="349.5" y2="160" stroke="var(--steel-line)" stroke-width=".8"/>
+            <g id="ticks"></g>
+            <!-- Maße nach Norm -->
+            <g stroke="var(--muted)" stroke-width=".8" fill="none">
+              <line x1="0" y1="172" x2="374" y2="172"/><line x1="0" y1="167" x2="0" y2="177"/><line x1="374" y1="167" x2="374" y2="177"/>
+              <line x1="388" y1="0" x2="388" y2="160"/><line x1="383" y1="0" x2="393" y2="0"/><line x1="383" y1="160" x2="393" y2="160"/>
+            </g>
+            <text x="187" y="170" text-anchor="middle" style="background:var(--bg)">l = 3740 mm</text>
+            <text transform="translate(401 80) rotate(90)" text-anchor="middle">d₁ = 1600 mm</text>
+            <text id="sLbl" x="187" y="80" text-anchor="middle" style="font-size:14px;font-weight:600;fill:#fff;paint-order:stroke;stroke:#0b4a60;stroke-width:3px">0 cm</text>
+          </svg>
+          <div class="vlabel">Seitenansicht (DIN 6608-1, 7 m³, Klöpperböden)</div>
+        </div>
+        <div>
+          <svg viewBox="0 0 200 200" role="img" aria-label="Stirnansicht des Tanks">
+            <defs><clipPath id="ce"><circle cx="100" cy="100" r="90"/></clipPath></defs>
+            <circle cx="100" cy="100" r="90" fill="var(--steel)"/>
+            <g clip-path="url(#ce)"><rect id="eWater" x="0" y="190" width="200" height="0" fill="var(--liquid)"/><rect id="eTop" x="0" y="190" width="200" height="3" fill="var(--liquid-top)"/></g>
+            <circle cx="100" cy="100" r="90" fill="none" stroke="var(--steel-line)" stroke-width="2"/>
+          </svg>
+          <div class="vlabel">Stirnansicht (Ø 160 cm)</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section style="display:flex;flex-direction:column;gap:12px">
+    <h2>Peiltabelle 0 – 160 cm (1 DIN A4 Seite)</h2>
+    <div class="btns">
+      <button class="btn" id="savePdf">Als PDF speichern</button>
+      <button class="btn alt" id="saveCsv">Als CSV speichern</button>
+      <button class="btn alt" id="copyTsv">Für Excel kopieren</button>
+      <span id="msg" role="status"></span>
+    </div>
+    <p class="note">PDF: eine DIN-A4-Seite hochkant. Alle 5 cm sind hervorgehoben, die aktuelle Höhe gelb. Beim Speichern fragt Claude einmal nach dem Zielordner.</p>
+    <div class="sheetbox"><div class="sheet" id="sheet"></div></div>
+  </section>
+</div>
+
+<script>
+const D=160, V=7000, R=D/2;
+const fmt=(n,d=0)=>n.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+function frac(h){
+  if(h<=0)return 0; if(h>=D)return 1;
+  const a=R*R*Math.acos((R-h)/R)-(R-h)*Math.sqrt(2*R*h-h*h);
+  return a/(Math.PI*R*R);
+}
+const rows=[];for(let h=0;h<=D;h++){const f=frac(h);rows.push({h,hp:h/D*100,l:V*f,p:f*100});}
+
+const $=id=>document.getElementById(id);
+let cur=80;
+function setH(v){
+  v=Math.max(0,Math.min(D,Math.round(+v||0)));cur=v;
+  const r=rows[v];
+  $('cm').value=v;$('rng').value=v;
+  $('rPct').textContent=fmt(r.p,1)+' %';
+  $('rL').textContent=fmt(r.l,0)+' l';
+  $('rH').textContent=fmt(r.hp,1)+' %';
+  $('bar').style.width=r.p+'%';
+  // Seitenansicht: Tankboden bei y=190, Maßstab 180 px = 160 cm
+  const hs=v/D*180;
+  $('sWater').setAttribute('y',160-v);$('sWater').setAttribute('height',v);
+  $('sTop').setAttribute('y',160-v-1);$('sTop').style.display=(v>0&&v<D)?'':'none';
+  $('sLbl').textContent=v+' cm · '+fmt(r.l,0)+' l';
+  $('sLbl').setAttribute('y',v>30?160-v/2+5:160-v-6);
+  $('eWater').setAttribute('y',190-hs);$('eWater').setAttribute('height',hs);
+  $('eTop').setAttribute('y',190-hs-(hs>0&&hs<180?1.5:0));$('eTop').style.display=(v>0&&v<D)?'':'none';
+  document.querySelectorAll('tr.cur').forEach(e=>e.classList.remove('cur'));
+  const tr=document.getElementById('r'+v);if(tr)tr.classList.add('cur');
+}
+// Skala links der Seitenansicht
+(function(){let s='';for(let c=0;c<=D;c+=10){const y=160-c;const major=c%20===0;
+  s+=`<line x1="${major?-7:-4}" x2="0" y1="${y}" y2="${y}" stroke="var(--steel-line)" stroke-width=".8"/>`+(major?`<text x="-9" y="${y+3}" text-anchor="end">${c}</text>`:'');}
+  $('ticks').innerHTML=s;})();
+
+// A4-Tabelle: 4 Blöcke à 41 Zeilen
+(function(){
+  const per=41;let html='<h3>Peiltabelle Tank 7000 l, liegender Zylinder Ø 160 cm</h3><p>Höhe (cm) · Füllhöhe in % von 160 cm · Inhalt in Liter · Inhalt in % von 7000 l</p><div class="cols">';
+  for(let b=0;b<4;b++){
+    html+='<table><thead><tr><th>cm</th><th>% Füll-<br>höhe</th><th>Liter</th><th>% Inhalt</th></tr></thead><tbody>';
+    for(let i=b*per;i<Math.min((b+1)*per,rows.length);i++){const r=rows[i];
+      html+=`<tr id="r${r.h}"${r.h%5===0?' class="m5"':''}><td>${r.h}</td><td>${fmt(r.hp,1)}</td><td>${fmt(r.l,0)}</td><td>${fmt(r.p,1)}</td></tr>`;}
+    html+='</tbody></table>';
+  }
+  $('sheet').innerHTML=html+'</div>';
+})();
+
+$('cm').addEventListener('input',e=>{if(e.target.value!=='')setH(e.target.value)});
+$('cm').addEventListener('blur',e=>setH(e.target.value));
+$('rng').addEventListener('input',e=>setH(e.target.value));
+$('up').onclick=()=>setH(cur+1);$('dn').onclick=()=>setH(cur-1);
+$('cm').addEventListener('keydown',e=>{if(e.key==='ArrowUp'){e.preventDefault();setH(cur+1)}if(e.key==='ArrowDown'){e.preventDefault();setH(cur-1)}});
+
+function table(sep){
+  const head=['Zentimeter','% Füllhöhe in cm','Liter','% Inhalt in Liter'].join(sep);
+  return [head].concat(rows.map(r=>[r.h,fmt(r.hp,1),fmt(r.l,0).replace(/\./g,''),fmt(r.p,1)].join(sep))).join('\n');
+}
+async function copy(txt,ok){
+  try{await navigator.clipboard.writeText(txt);$('msg').textContent=ok;}
+  catch(e){const t=document.createElement('textarea');t.value=txt;document.body.appendChild(t);t.select();
+    try{document.execCommand('copy');$('msg').textContent=ok;}catch(_){$('msg').textContent='Kopieren nicht möglich.';}t.remove();}
+}
+$('copyTsv').onclick=()=>copy(table('\t'),'161 Zeilen kopiert, jetzt in Excel einfügen.');
+async function save(name,data){
+  let dl=null;try{dl=await window.claude?.use?.('downloads');}catch(e){}
+  if(!dl){
+    // Außerhalb von Claude (z. B. lokale HTML-Datei im Browser): normaler Download
+    try{
+      const blob=data instanceof Blob?data:new Blob([data],{type:'text/csv;charset=utf-8'});
+      const url=URL.createObjectURL(blob),a=document.createElement('a');
+      a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),4000);
+      $('msg').textContent=name+' wird heruntergeladen.';
+    }catch(e){$('msg').textContent='Speichern nicht möglich. Bitte „Für Excel kopieren“ nutzen.';}
+    return;
+  }
+  try{await dl.save({filename:name,data});$('msg').textContent=name+' gespeichert.';}
+  catch(e){$('msg').textContent=e&&e.code==='declined'?'Speichern abgebrochen.':'Speichern nicht möglich ('+(e&&e.code||'Fehler')+').';}
+}
+$('saveCsv').onclick=()=>save('Peiltabelle_Tank_7000l.csv','﻿'+table(';'));
+$('savePdf').onclick=()=>{
+  if(!window.jspdf){$('msg').textContent='PDF-Bibliothek nicht geladen.';return;}
+  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4'});
+  const W=210,per=41,gap=2,bw=(W-20-3*gap)/4,cw=[.2,.27,.26,.27].map(x=>x*bw),rh=5.6,top=24;
+  doc.setFont('helvetica','bold');doc.setFontSize(12);
+  doc.text('Peiltabelle Tank 7000 l, liegender Zylinder Ø 160 cm',W/2,14,{align:'center'});
+  doc.setFont('helvetica','normal');doc.setFontSize(7.5);
+  doc.text('Zentimeter · % Füllhöhe in cm · Liter · % Inhalt in Liter   (ideale Zylinderform, 50 % = 3500 l)',W/2,19,{align:'center'});
+  doc.setLineWidth(.2);doc.setDrawColor(150);
+  for(let b=0;b<4;b++){
+    const x0=10+b*(bw+gap),xs=[x0];cw.forEach(w=>xs.push(xs[xs.length-1]+w));
+    const part=rows.slice(b*per,(b+1)*per);
+    doc.setFillColor(222,222,222);doc.rect(x0,top,bw,7,'F');
+    doc.setFont('helvetica','bold');doc.setFontSize(7);doc.setTextColor(0);
+    ['cm','% Füllhöhe','Liter','% Inhalt'].forEach((t,i)=>doc.text(t,(xs[i]+xs[i+1])/2,top+4.5,{align:'center'}));
+    part.forEach((r,k)=>{
+      const y=top+7+k*rh;
+      if(r.h%5===0){doc.setFillColor(205,225,236);doc.rect(x0,y,bw,rh,'F');}
+      else if(k%2){doc.setFillColor(243,243,243);doc.rect(x0,y,bw,rh,'F');}
+      doc.setFont('helvetica',r.h%5===0?'bold':'normal');doc.setFontSize(7.5);
+      [String(r.h),fmt(r.hp,1),fmt(r.l,0),fmt(r.p,1)].forEach((t,i)=>doc.text(t,xs[i+1]-1.5,y+rh-1.7,{align:'right'}));
+    });
+    const hh=7+part.length*rh;
+    doc.rect(x0,top,bw,hh);xs.slice(1,-1).forEach(x=>doc.line(x,top,x,top+hh));
+  }
+  save('Peiltabelle_Tank_7000l.pdf',doc.output('blob'));
+};
+setH(80);
+</script>
